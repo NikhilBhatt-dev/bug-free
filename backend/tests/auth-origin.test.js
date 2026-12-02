@@ -12,6 +12,9 @@ app.use(cookieParser());
 app.post("/mutate", requireSameOrigin, (req, res) => {
   res.status(200).json({ success: true });
 });
+app.get("/oauth-start", requireSameOrigin, (req, res) => {
+  res.status(200).json({ success: true });
+});
 app.use(errorHandler);
 
 describe("production request origin validation", () => {
@@ -53,6 +56,47 @@ describe("production request origin validation", () => {
       .set("Cookie", "jobpilot_auth=session-cookie");
 
     expect(response.status).toBe(200);
+  });
+
+  it("accepts an allowlisted Referer when a same-origin GET omits Origin", async () => {
+    const response = await request(app)
+      .get("/oauth-start")
+      .set("Cookie", "jobpilot_auth=session-cookie")
+      .set("Referer", "https://app.example.test/gmail");
+
+    expect(response.status).toBe(200);
+  });
+
+  it("rejects an untrusted Referer when Origin is absent", async () => {
+    const response = await request(app)
+      .get("/oauth-start")
+      .set("Cookie", "jobpilot_auth=session-cookie")
+      .set("Referer", "https://attacker.example/gmail");
+
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe("ORIGIN_FORBIDDEN");
+  });
+
+  it("does not trust Host or X-Forwarded-Host when Origin and Referer are absent", async () => {
+    const response = await request(app)
+      .get("/oauth-start")
+      .set("Cookie", "jobpilot_auth=session-cookie")
+      .set("Host", "app.example.test")
+      .set("X-Forwarded-Host", "app.example.test");
+
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe("ORIGIN_REQUIRED");
+  });
+
+  it("does not let a trusted Referer override an untrusted Origin", async () => {
+    const response = await request(app)
+      .post("/mutate")
+      .set("Origin", "https://attacker.example")
+      .set("Referer", "https://app.example.test/gmail")
+      .set("Cookie", "jobpilot_auth=session-cookie");
+
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe("ORIGIN_FORBIDDEN");
   });
 
   it("permits originless non-browser bearer requests", async () => {

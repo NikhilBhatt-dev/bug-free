@@ -79,6 +79,35 @@ describe("Gmail OAuth routes", () => {
     expect(response.headers["set-cookie"][0]).toContain("HttpOnly");
   });
 
+  it("allows a cookie-authenticated Gmail connect GET with an allowlisted Referer", async () => {
+    const previousNodeEnv = process.env.NODE_ENV;
+    const previousFrontendUrl = process.env.FRONTEND_URL;
+    process.env.NODE_ENV = "production";
+    process.env.FRONTEND_URL = "https://app.example.test";
+    gmailService.createUserConnectionState.mockReturnValue(oauthState);
+    gmailService.getAuthorizationUrl.mockReturnValue(
+      "https://accounts.google.test/oauth?scope=gmail.send",
+    );
+
+    try {
+      const response = await request(app)
+        .get("/api/gmail/connect")
+        .set("Cookie", `jobpilot_auth=${token}`)
+        .set("Referer", "https://app.example.test/gmail");
+
+      expect(response.status).toBe(200);
+      expect(response.body.data.authorizationUrl).toContain(
+        "accounts.google.test",
+      );
+    } finally {
+      if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousNodeEnv;
+      if (previousFrontendUrl === undefined)
+        delete process.env.FRONTEND_URL;
+      else process.env.FRONTEND_URL = previousFrontendUrl;
+    }
+  });
+
   it("completes OAuth callback and redirects only to the configured frontend", async () => {
     const previousNodeEnv = process.env.NODE_ENV;
     const previousFrontendUrl = process.env.FRONTEND_URL;

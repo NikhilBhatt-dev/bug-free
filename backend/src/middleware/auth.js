@@ -66,8 +66,30 @@ function requireSelf(paramName = "userId") {
   };
 }
 
+function getRefererOrigin(req) {
+  const referer = req.get("referer");
+  if (!referer) return undefined;
+
+  try {
+    const url = new URL(referer);
+    if (
+      !["http:", "https:"].includes(url.protocol) ||
+      url.username ||
+      url.password
+    ) {
+      return undefined;
+    }
+    return url.origin;
+  } catch {
+    return undefined;
+  }
+}
+
 function requireSameOrigin(req, res, next) {
-  const origin = req.get("origin");
+  const requestOrigin = req.get("origin");
+  const origin =
+    requestOrigin === undefined ? getRefererOrigin(req) : requestOrigin;
+
   if (!origin) {
     const hasBearerToken = /^Bearer\s+\S+$/i.test(
       req.get("authorization") || "",
