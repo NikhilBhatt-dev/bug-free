@@ -6,7 +6,7 @@ export function getGoogleLoginUrl() {
 
 export async function getCurrentUser() {
   const response = await api.get("/auth/me");
-  return response.data.user;
+  return response.data.data.user;
 }
 
 export async function logout() {

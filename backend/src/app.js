@@ -57,6 +57,15 @@ app.use(
   }),
 );
 
+app.get("/", (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: "Welcome to JobPilot API",
+    data: { status: "Operational", version: "1.0.0" },
+    error: null,
+  });
+});
+
 app.use("/api", healthRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/applications", applicationRoutes);

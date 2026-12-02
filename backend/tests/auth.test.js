@@ -40,6 +40,19 @@ describe("authentication and authorization", () => {
     expect(JSON.stringify(response.body)).not.toContain(token);
   });
 
+  it("authenticates /auth/me with the login cookie", async () => {
+    const response = await request(app)
+      .get("/api/auth/me")
+      .set("Cookie", `jobpilot_auth=${token}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.user).toMatchObject({
+      id: user._id.toString(),
+      email: user.email,
+      role: user.role,
+    });
+  });
+
   it("clears the auth cookie with matching production cross-site options", async () => {
     const previousNodeEnv = process.env.NODE_ENV;
     const previousCookieSecure = process.env.COOKIE_SECURE;

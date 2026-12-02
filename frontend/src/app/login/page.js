@@ -1,8 +1,6 @@
 import Link from "next/link";
 import { BriefcaseBusiness, LockKeyhole } from "lucide-react";
 
-const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
-
 export default function LoginPage() {
   return (
     <main className="flex flex-1 items-center justify-center px-6 py-16">
@@ -22,7 +20,7 @@ export default function LoginPage() {
         </p>
         <a
           className="mt-8 flex w-full items-center justify-center gap-3 rounded-lg bg-white px-4 py-3 font-medium text-zinc-950 transition hover:bg-zinc-200"
-          href={`${apiUrl}/auth/google`}
+          href="/api/auth/google"
         >
           Continue with Google
         </a>

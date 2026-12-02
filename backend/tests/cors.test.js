@@ -22,6 +22,19 @@ describe("CORS frontend origin allowlist", () => {
     expect(response.headers["access-control-allow-credentials"]).toBe("true");
   });
 
+  it("allows credentialed preflight requests from the deployed frontend", async () => {
+    const response = await request(app)
+      .options("/api/auth/me")
+      .set("Origin", "https://job-pilot-8814.vercel.app")
+      .set("Access-Control-Request-Method", "GET");
+
+    expect(response.status).toBe(204);
+    expect(response.headers["access-control-allow-origin"]).toBe(
+      "https://job-pilot-8814.vercel.app",
+    );
+    expect(response.headers["access-control-allow-credentials"]).toBe("true");
+  });
+
   it("does not grant CORS access to an untrusted origin", async () => {
     const consoleError = jest
       .spyOn(console, "error")

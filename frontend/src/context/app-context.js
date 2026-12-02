@@ -13,9 +13,14 @@ const initialState = {
 function appReducer(state, action) {
   switch (action.type) {
     case "AUTHENTICATED":
-      return { ...state, user: action.payload, isAuthenticated: true };
+      return {
+        ...state,
+        user: action.payload,
+        isAuthenticated: true,
+        isLoading: false,
+      };
     case "SIGNED_OUT":
-      return initialState;
+      return { ...initialState, isLoading: false };
     case "SET_LOADING":
       return { ...state, isLoading: action.payload };
     default:
