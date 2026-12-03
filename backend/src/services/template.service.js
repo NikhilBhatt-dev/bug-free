@@ -44,9 +44,13 @@ async function getTemplateForCategory(userId, category) {
 }
 
 async function saveTemplate(userId, category, values) {
+  const { subject, body, isActive } = values;
+  const updates = { subject, body };
+  if (isActive !== undefined) updates.isActive = isActive;
+
   return EmailTemplate.findOneAndUpdate(
     { userId, category },
-    { $set: values, $setOnInsert: { userId, category } },
+    { $set: updates, $setOnInsert: { userId, category } },
     { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
   );
 }
