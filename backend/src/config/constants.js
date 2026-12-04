@@ -1,12 +1,8 @@
 const JOB_CATEGORIES = [
-  "technology",
-  "design",
-  "marketing",
-  "sales",
-  "finance",
-  "operations",
-  "human-resources",
-  "other",
+  "Full-stack developer",
+  "Software Development Engineer(SDE)",
+  "Full-stack Developer with AI",
+  "Other"
 ];
 
 const APPLICATION_STATUSES = [
