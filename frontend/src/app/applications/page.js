@@ -105,15 +105,35 @@ export default function ApplicationsPage() {
     setFormOpen(true);
   }
 
-  function validateForm() {
-    const errors = {};
-    if (!form.companyName.trim()) errors.companyName = "Company name is required";
-    if (!form.jobRole.trim()) errors.jobRole = "Job role is required";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.hrEmail)) errors.hrEmail = "Enter a valid HR email";
-    if (!form.category) errors.category = "Category is required";
-    setFormErrors(errors);
-    return Object.keys(errors).length === 0;
+function validateForm() {
+  const errors = {};
+
+  if (!form.companyName.trim()) {
+    errors.companyName = "Company name is required";
   }
+
+  if (!form.jobRole.trim()) {
+    errors.jobRole = "Job role is required";
+  }
+
+  const email = form.hrEmail.trim();
+
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  if (!emailRegex.test(email)) {
+    errors.hrEmail = "Enter a valid HR email";
+  }
+
+  if (!form.category) {
+    errors.category = "Category is required";
+  }
+
+  setFormErrors(errors);
+
+  return Object.keys(errors).length === 0;
+}
+
+
 
   async function handleSubmit(event) {
     event.preventDefault();
