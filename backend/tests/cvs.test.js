@@ -41,7 +41,7 @@ describe("CV APIs", () => {
     const uploaded = {
       _id: cvId,
       userId: ownedUser._id.toString(),
-      category: "technology",
+      category: "Full-stack developer",
       originalFileName: "resume.pdf",
     };
     cvService.uploadCv.mockResolvedValue(uploaded);
@@ -50,7 +50,7 @@ describe("CV APIs", () => {
     const response = await request(app)
       .post("/api/cvs")
       .set("Authorization", `Bearer ${ownedToken}`)
-      .field("category", "technology")
+      .field("category", "Full-stack developer")
       .attach("file", pdf, {
         filename: "resume.pdf",
         contentType: "application/pdf",
@@ -59,7 +59,7 @@ describe("CV APIs", () => {
     expect(response.status).toBe(201);
     expect(cvService.uploadCv).toHaveBeenCalledWith(
       ownedUser._id.toString(),
-      "technology",
+      "Full-stack developer",
       expect.objectContaining({ originalname: "resume.pdf" }),
     );
     expect(response.body.data.cv).toEqual(uploaded);
@@ -69,7 +69,7 @@ describe("CV APIs", () => {
     const response = await request(app)
       .post("/api/cvs")
       .set("Authorization", `Bearer ${ownedToken}`)
-      .field("category", "technology")
+      .field("category", "Full-stack developer")
       .attach("file", Buffer.alloc(5 * 1024 * 1024 + 1), {
         filename: "large.pdf",
         contentType: "application/pdf",
@@ -83,7 +83,7 @@ describe("CV APIs", () => {
     const response = await request(app)
       .post("/api/cvs")
       .set("Authorization", `Bearer ${ownedToken}`)
-      .field("category", "technology")
+      .field("category", "Full-stack developer")
       .attach("file", Buffer.from("not a pdf"), {
         filename: "resume.txt",
         contentType: "text/plain",
@@ -101,7 +101,7 @@ describe("CV APIs", () => {
     const response = await request(app)
       .post("/api/cvs")
       .set("Authorization", `Bearer ${ownedToken}`)
-      .field("category", "technology")
+      .field("category", "Full-stack developer")
       .attach("file", Buffer.from("not a pdf"), {
         filename: "resume.pdf",
         contentType: "application/pdf",
@@ -113,7 +113,7 @@ describe("CV APIs", () => {
 
   it("lists only the authenticated user's CVs", async () => {
     cvService.listCvs.mockResolvedValue([
-      { _id: cvId, category: "technology" },
+      { _id: cvId, category: "Full-stack developer" },
     ]);
 
     const response = await request(app)
@@ -128,7 +128,7 @@ describe("CV APIs", () => {
     const replacement = {
       _id: cvId,
       userId: ownedUser._id,
-      category: "technology",
+      category: "Full-stack developer",
       originalFileName: "replacement.pdf",
     };
     cvService.uploadCv.mockResolvedValue(replacement);
@@ -136,7 +136,7 @@ describe("CV APIs", () => {
     const response = await request(app)
       .post("/api/cvs")
       .set("Authorization", `Bearer ${ownedToken}`)
-      .field("category", "technology")
+      .field("category", "Full-stack developer")
       .attach("file", Buffer.from("%PDF-replacement"), {
         filename: "replacement.pdf",
         contentType: "application/pdf",
@@ -145,7 +145,7 @@ describe("CV APIs", () => {
     expect(response.status).toBe(201);
     expect(cvService.uploadCv).toHaveBeenCalledWith(
       ownedUser._id.toString(),
-      "technology",
+      "Full-stack developer",
       expect.any(Object),
     );
   });
@@ -202,7 +202,7 @@ describe("CV APIs", () => {
     const response = await request(app)
       .post("/api/cvs")
       .set("Authorization", `Bearer ${ownedToken}`)
-      .field("category", "technology")
+      .field("category", "Full-stack developer")
       .attach("file", Buffer.from("%PDF-cloudinary"), {
         filename: "resume.pdf",
         contentType: "application/pdf",

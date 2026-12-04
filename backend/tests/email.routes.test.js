@@ -50,7 +50,7 @@ describe("Email workflow API authentication", () => {
       recipient: "hr@example.com",
       subject: "Engineer",
       body: "Confirmed body",
-      category: "technology",
+      category: "Full-stack developer",
     });
     const response = await request(app)
       .post("/api/email-preview/preview")

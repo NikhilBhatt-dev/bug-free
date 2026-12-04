@@ -15,7 +15,7 @@ const userSettingsSchema = new mongoose.Schema(
     defaultApplicationCategory: {
       type: String,
       enum: JOB_CATEGORIES,
-      default: "other",
+      default: "Other",
       trim: true,
     },
     gmailConnection: {

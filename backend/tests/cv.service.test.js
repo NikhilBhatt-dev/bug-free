@@ -44,7 +44,7 @@ describe("CV service Cloudinary safety", () => {
       await expect(
         cvService.uploadCv(
           "6b084ad86629da63beb44419",
-          "technology",
+          "Full-stack developer",
           {
             buffer: Buffer.from("%PDF-test"),
             originalname: "resume.pdf",
@@ -89,7 +89,7 @@ describe("CV service Cloudinary safety", () => {
     await expect(
       cvService.uploadCv(
         "6b084ad86629da63beb44419",
-        "technology",
+        "Full-stack developer",
         {
           buffer: Buffer.from("%PDF-test"),
           originalname: "resume.pdf",
@@ -120,14 +120,14 @@ describe("CV service Cloudinary safety", () => {
     });
     CV.findOneAndUpdate.mockResolvedValue({
       _id: "cv-id",
-      category: "technology",
+      category: "Full-stack developer",
       cloudinaryPublicId: "replacement-cv",
     });
     mockDestroy.mockResolvedValue({ result: "ok" });
 
     const result = await cvService.uploadCv(
       "6b084ad86629da63beb44419",
-      "technology",
+      "Full-stack developer",
       {
         buffer: Buffer.from("%PDF-replacement"),
         originalname: "replacement.pdf",
@@ -140,7 +140,7 @@ describe("CV service Cloudinary safety", () => {
     expect(CV.findOneAndUpdate).toHaveBeenCalledWith(
       {
         userId: "6b084ad86629da63beb44419",
-        category: "technology",
+        category: "Full-stack developer",
       },
       expect.objectContaining({
         $set: expect.objectContaining({
@@ -159,7 +159,7 @@ describe("CV service Cloudinary safety", () => {
     await expect(
       cvService.uploadCv(
         "6b084ad86629da63beb44419",
-        "technology",
+        "Full-stack developer",
         {
           buffer: Buffer.from("not a pdf"),
           originalname: "resume.pdf",

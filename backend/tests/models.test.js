@@ -62,7 +62,7 @@ describe("Mongoose model validation and indexes", () => {
   it("validates template, sent-email, and job safety bounds", async () => {
     const template = new EmailTemplate({
       userId,
-      category: "technology",
+      category: "Full-stack developer",
       subject: "",
       body: "",
     });
@@ -94,5 +94,15 @@ describe("Mongoose model validation and indexes", () => {
     const settings = new UserSettings({ userId, dailySendingLimit: 21 });
     const settingsErrors = await getValidationErrors(settings);
     expect(settingsErrors.dailySendingLimit).toBeDefined();
+  });
+
+  it("defaults the application category to a valid enum value", async () => {
+    const settings = new UserSettings({ userId });
+    const categoryPath = UserSettings.schema.path("defaultApplicationCategory");
+
+    expect(categoryPath.enumValues).toContain(
+      settings.defaultApplicationCategory,
+    );
+    expect(await getValidationErrors(settings)).toBeNull();
   });
 });

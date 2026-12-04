@@ -31,7 +31,7 @@ const validApplication = {
   companyName: "Example Inc.",
   jobRole: "Backend Engineer",
   hrEmail: "hr@example.com",
-  category: "technology",
+  category: "Full-stack developer",
   status: "saved",
 };
 
@@ -64,12 +64,12 @@ describe("Application APIs", () => {
     expect(response.body.data.application).toEqual(created);
   });
 
-  it("accepts null sourceUrl, empty notes, technology category, and saved status", async () => {
+  it("accepts null sourceUrl, empty notes, Full-stack developer category, and saved status", async () => {
     const payload = {
       companyName: "xyz",
       jobRole: "sde",
       applicationDate: "2026-11-27",
-      category: "technology",
+      category: "Full-stack developer",
       hrName: "nikhil",
       hrEmail: "hr@gmail.com",
       notes: "",
@@ -92,7 +92,7 @@ describe("Application APIs", () => {
       expect.objectContaining({
         companyName: "xyz",
         jobRole: "sde",
-        category: "technology",
+        category: "Full-stack developer",
         hrName: "nikhil",
         hrEmail: "hr@gmail.com",
         notes: "",
@@ -108,7 +108,7 @@ describe("Application APIs", () => {
       companyName: "xyz",
       jobRole: "sde",
       applicationDate: "2026-11-27",
-      category: "technology",
+      category: "Full-stack developer",
       hrName: "nikhil",
       hrEmail: "valid Gmail address",
       notes: "",
@@ -144,7 +144,7 @@ describe("Application APIs", () => {
 
     const response = await request(app)
       .get(
-        "/api/applications?page=1&limit=20&status=saved&category=technology&search=Example&sortBy=companyName&sortOrder=asc",
+        "/api/applications?page=1&limit=20&status=saved&category=Full-stack%20developer&search=Example&sortBy=companyName&sortOrder=asc",
       )
       .set("Authorization", `Bearer ${ownedToken}`);
 
@@ -155,7 +155,7 @@ describe("Application APIs", () => {
         page: "1",
         limit: "20",
         status: "saved",
-        category: "technology",
+        category: "Full-stack developer",
         search: "Example",
         sortBy: "companyName",
         sortOrder: "asc",
@@ -249,7 +249,7 @@ describe("Application APIs", () => {
 
     const response = await request(app)
       .get(
-        "/api/applications/export?format=csv&status=saved&category=technology&sortBy=companyName&sortOrder=desc",
+        "/api/applications/export?format=csv&status=saved&category=Full-stack%20developer&sortBy=companyName&sortOrder=desc",
       )
       .set("Authorization", `Bearer ${ownedToken}`);
 
@@ -260,7 +260,7 @@ describe("Application APIs", () => {
       expect.objectContaining({
         format: "csv",
         status: "saved",
-        category: "technology",
+        category: "Full-stack developer",
         sortBy: "companyName",
         sortOrder: "desc",
       }),

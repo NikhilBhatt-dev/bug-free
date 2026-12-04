@@ -31,7 +31,7 @@ describe("Email preview and batch service", () => {
       jobRole: "Engineer",
       hrEmail: "hr@example.com",
       hrName: "Taylor",
-      category: "technology",
+      category: "Full-stack developer",
     });
     EmailTemplate.findOne.mockResolvedValue({
       _id: templateId,
@@ -40,7 +40,7 @@ describe("Email preview and batch service", () => {
     });
     CV.findOne.mockResolvedValue({
       _id: cvId,
-      category: "technology",
+      category: "Full-stack developer",
       cloudinaryPublicId: "cv-123",
       originalFileName: "resume.pdf",
       mimeType: "application/pdf",
@@ -64,7 +64,7 @@ describe("Email preview and batch service", () => {
       jobRole: "Engineer",
       hrEmail: "hr@example.com",
       hrName: null,
-      category: "finance",
+      category: "Other",
     });
     EmailTemplate.findOne.mockResolvedValue({
       _id: new mongoose.Types.ObjectId(),
@@ -89,22 +89,22 @@ describe("Email preview and batch service", () => {
       companyName: "Example Inc.",
       jobRole: "Engineer",
       hrEmail: "hr@example.com",
-      category: "technology",
+      category: "Full-stack developer",
     });
     EmailTemplate.findOne.mockResolvedValue({
       _id: templateId,
-      category: "technology",
+      category: "Full-stack developer",
     });
     CV.findOne.mockResolvedValue({
       _id: cvId,
-      category: "technology",
+      category: "Full-stack developer",
     });
 
     EmailTemplate.findOne.mockResolvedValue({
       _id: templateId,
       subject: "Application for {{jobRole}}",
       body: "Confirmed body",
-      category: "technology",
+      category: "Full-stack developer",
     });
     const preview = await emailService.previewEmail("user-1", {
       applicationId: applicationId.toString(),

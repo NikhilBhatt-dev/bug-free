@@ -14,7 +14,7 @@ import { createTemplate, deleteTemplate, listTemplates, updateTemplate } from "@
 import { formatCategory, JOB_CATEGORIES } from "@/utils/constants";
 
 const emptyTemplate = {
-  category: "technology",
+  category: "Full-stack developer",
   subject: "",
   body: "",
   isActive: true,

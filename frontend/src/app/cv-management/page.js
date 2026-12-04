@@ -19,7 +19,7 @@ export default function CvManagementPage() {
   const [cvs, setCvs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [category, setCategory] = useState("technology");
+  const [category, setCategory] = useState("Full-stack developer");
   const [file, setFile] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);

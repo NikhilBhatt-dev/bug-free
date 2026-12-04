@@ -46,8 +46,8 @@ describe("Analytics summary API", () => {
         { _id: "applied", count: 2 },
       ])
       .mockResolvedValueOnce([
-        { _id: "technology", count: 3 },
-        { _id: "design", count: 1 },
+        { _id: "Full-stack developer", count: 3 },
+        { _id: "Other", count: 1 },
       ]);
     SentEmail.countDocuments
       .mockResolvedValueOnce(6)
@@ -64,7 +64,7 @@ describe("Analytics summary API", () => {
     expect(response.body.data.summary).toEqual({
       totalApplications: 4,
       applicationsByStatus: { saved: 2, applied: 2 },
-      applicationsByCategory: { technology: 3, design: 1 },
+      applicationsByCategory: { "Full-stack developer": 3, Other: 1 },
       totalEmailsSent: 6,
       emailsSentToday: 2,
       uncertainEmailJobs: 1,

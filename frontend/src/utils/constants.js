@@ -1,12 +1,11 @@
 export const JOB_CATEGORIES = [
-  ["technology", "Technology"],
-  ["design", "Design"],
-  ["marketing", "Marketing"],
-  ["sales", "Sales"],
-  ["finance", "Finance"],
-  ["operations", "Operations"],
-  ["human-resources", "Human Resources"],
-  ["other", "Other"],
+  ["Full-stack developer", "Full-stack developer"],
+  [
+    "Software Development Engineer(SDE)",
+    "Software Development Engineer (SDE)",
+  ],
+  ["Full-stack Developer with AI", "Full-stack Developer with AI"],
+  ["Other", "Other"],
 ];
 
 export const APPLICATION_STATUSES = [

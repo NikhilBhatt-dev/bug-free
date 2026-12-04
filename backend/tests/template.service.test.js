@@ -46,7 +46,7 @@ describe("Email template placeholder and category behavior", () => {
     const userId = "507f1f77bcf86cd799439011";
     const existingTemplate = {
       userId,
-      category: "technology",
+      category: "Full-stack developer",
       subject: "Updated subject",
       body: "Updated body",
       isActive: true,
@@ -56,18 +56,18 @@ describe("Email template placeholder and category behavior", () => {
       .mockResolvedValue(existingTemplate);
 
     await expect(
-      templateService.saveTemplate(userId, "technology", {
-        category: "technology",
+      templateService.saveTemplate(userId, "Full-stack developer", {
+        category: "Full-stack developer",
         subject: "Updated subject",
         body: "Updated body",
       }),
     ).resolves.toBe(existingTemplate);
 
     expect(updateSpy).toHaveBeenCalledWith(
-      { userId, category: "technology" },
+      { userId, category: "Full-stack developer" },
       {
         $set: { subject: "Updated subject", body: "Updated body" },
-        $setOnInsert: { userId, category: "technology" },
+        $setOnInsert: { userId, category: "Full-stack developer" },
       },
       {
         new: true,
@@ -82,7 +82,7 @@ describe("Email template placeholder and category behavior", () => {
     const userId = "507f1f77bcf86cd799439011";
     const insertedTemplate = {
       userId,
-      category: "technology",
+      category: "Full-stack developer",
       subject: "New subject",
       body: "New body",
       isActive: true,
@@ -92,18 +92,18 @@ describe("Email template placeholder and category behavior", () => {
       .mockResolvedValue(insertedTemplate);
 
     await expect(
-      templateService.saveTemplate(userId, "technology", {
-        category: "technology",
+      templateService.saveTemplate(userId, "Full-stack developer", {
+        category: "Full-stack developer",
         subject: "New subject",
         body: "New body",
       }),
     ).resolves.toBe(insertedTemplate);
 
     expect(updateSpy).toHaveBeenCalledWith(
-      { userId, category: "technology" },
+      { userId, category: "Full-stack developer" },
       {
         $set: { subject: "New subject", body: "New body" },
-        $setOnInsert: { userId, category: "technology" },
+        $setOnInsert: { userId, category: "Full-stack developer" },
       },
       expect.objectContaining({ upsert: true, setDefaultsOnInsert: true }),
     );

@@ -26,7 +26,7 @@ const ownerToken = signAccessToken(owner);
 const templateId = new mongoose.Types.ObjectId().toString();
 const anotherTemplateId = new mongoose.Types.ObjectId().toString();
 const templateValues = {
-  category: "technology",
+  category: "Full-stack developer",
   subject: "Application for {{jobRole}} at {{companyName}}",
   body: "Hello {{hrName}}, I am interested in the {{jobRole}} role at {{companyName}}.",
 };
@@ -55,7 +55,7 @@ describe("Email template APIs", () => {
     expect(response.status).toBe(200);
     expect(templateService.saveTemplate).toHaveBeenCalledWith(
       owner._id.toString(),
-      "technology",
+      "Full-stack developer",
       templateValues,
     );
     expect(response.body.data.template).toEqual(template);
