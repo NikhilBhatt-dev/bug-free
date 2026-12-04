@@ -12,13 +12,39 @@ jest.mock("../src/models", () => ({
   UserSettings: { findOne: jest.fn(), updateOne: jest.fn() },
 }));
 
+jest.mock("../src/services/gemini-embedding.service", () => ({
+  generateQueryEmbedding: jest.fn(),
+}));
+
+jest.mock("../src/services/vector-search.service", () => ({
+  searchCvChunks: jest.fn(),
+}));
+
+jest.mock("../src/services/llm.service", () => ({
+  generateApplicationEmail: jest.fn(),
+}));
+
 const { Application, CV, EmailTemplate, EmailJob, SentEmail, UserSettings } =
   require("../src/models");
+const { generateQueryEmbedding } = require("../src/services/gemini-embedding.service");
+const { searchCvChunks } = require("../src/services/vector-search.service");
+const { generateApplicationEmail } = require("../src/services/llm.service");
 const emailService = require("../src/services/email.service");
+
+const jobDescription = "A backend engineering role.";
 
 describe("Email preview and batch service", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    generateQueryEmbedding.mockResolvedValue([0.1, 0.2]);
+    searchCvChunks.mockImplementation(({ cvId, category }) => [
+      { text: "Relevant experience", cvId, category, score: 0.9 },
+    ]);
+    generateApplicationEmail.mockResolvedValue({
+      subject: "Application for Engineer at Example Inc.",
+      body: "Generated email body.",
+      provider: "gemini",
+    });
   });
 
   it("generates a preview with the category-matched CV and rendered placeholders", async () => {
@@ -40,6 +66,7 @@ describe("Email preview and batch service", () => {
     });
     CV.findOne.mockResolvedValue({
       _id: cvId,
+      userId: "user-1",
       category: "Full-stack developer",
       cloudinaryPublicId: "cv-123",
       originalFileName: "resume.pdf",
@@ -49,10 +76,11 @@ describe("Email preview and batch service", () => {
 
     const preview = await emailService.previewEmail("user-1", {
       applicationId: applicationId.toString(),
+      jobDescription,
     });
 
     expect(preview.subject).toBe("Application for Engineer at Example Inc.");
-    expect(preview.body).toBe("Hello Taylor.");
+    expect(preview.body).toBe("Generated email body.");
     expect(preview.selectedCv.cvId).toBe(cvId);
     expect(preview.confirmationToken).toEqual(expect.any(String));
   });
@@ -76,6 +104,7 @@ describe("Email preview and batch service", () => {
     await expect(
       emailService.previewEmail("user-1", {
         applicationId: new mongoose.Types.ObjectId().toString(),
+        jobDescription,
       }),
     ).rejects.toMatchObject({ code: "MATCHING_CV_REQUIRED" });
   });
@@ -97,6 +126,7 @@ describe("Email preview and batch service", () => {
     });
     CV.findOne.mockResolvedValue({
       _id: cvId,
+      userId: "user-1",
       category: "Full-stack developer",
     });
 
@@ -108,6 +138,7 @@ describe("Email preview and batch service", () => {
     });
     const preview = await emailService.previewEmail("user-1", {
       applicationId: applicationId.toString(),
+      jobDescription,
     });
     const snapshot = {
       applicationId: preview.applicationId,
@@ -126,7 +157,7 @@ describe("Email preview and batch service", () => {
       snapshot,
       confirmationToken: preview.confirmationToken,
     });
-    expect(confirmed.body).toBe("Confirmed body");
+    expect(confirmed.body).toBe("Generated email body.");
   });
 
   it("rejects batch sizes above 10 and duplicate recipients", async () => {

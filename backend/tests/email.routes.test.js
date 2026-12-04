@@ -55,12 +55,27 @@ describe("Email workflow API authentication", () => {
     const response = await request(app)
       .post("/api/email-preview/preview")
       .set("Authorization", `Bearer ${token}`)
-      .send({ applicationId: new mongoose.Types.ObjectId().toString() });
+      .send({
+        applicationId: new mongoose.Types.ObjectId().toString(),
+        jobDescription: "A backend engineering role.",
+      });
     expect(response.status).toBe(200);
     expect(emailService.previewEmail).toHaveBeenCalledWith(
       user._id.toString(),
-      expect.any(Object),
+      expect.objectContaining({
+        jobDescription: "A backend engineering role.",
+      }),
     );
+  });
+
+  it("requires a bounded job description for authenticated previews", async () => {
+    const response = await request(app)
+      .post("/api/email-preview/preview")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ applicationId: new mongoose.Types.ObjectId().toString() });
+
+    expect(response.status).toBe(400);
+    expect(emailService.previewEmail).not.toHaveBeenCalled();
   });
 
   it("creates a batch and validates ownership through the authenticated user", async () => {

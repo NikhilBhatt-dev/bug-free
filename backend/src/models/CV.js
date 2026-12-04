@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const { JOB_CATEGORIES } = require("../config/constants");
+const { MAX_PDF_SIZE_BYTES } = require("../utils/pdf");
 
 const cvSchema = new mongoose.Schema(
   {
@@ -20,7 +21,7 @@ const cvSchema = new mongoose.Schema(
       type: Number,
       required: true,
       min: 1,
-      max: 5 * 1024 * 1024,
+      max: MAX_PDF_SIZE_BYTES,
     },
     cloudinaryPublicId: {
       type: String,

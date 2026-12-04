@@ -1,10 +1,13 @@
 const crypto = require("crypto");
 const { Application, CV, EmailTemplate, EmailJob, SentEmail, UserSettings } = require("../models");
 const { ApiError } = require("../utils/apiError");
-const { renderPlaceholders } = require("./template.service");
+const { generateQueryEmbedding } = require("./gemini-embedding.service");
+const { searchCvChunks } = require("./vector-search.service");
+const { generateApplicationEmail } = require("./llm.service");
 
 const MAX_BATCH_SIZE = 10;
 const DAILY_LIMIT = 20;
+const MAX_JOB_DESCRIPTION_LENGTH = 20000;
 
 function getUtcDateKey(date = new Date()) {
   return date.toISOString().slice(0, 10);
@@ -43,6 +46,16 @@ function verifyConfirmationToken(snapshot, token) {
 }
 
 async function previewEmail(userId, input) {
+  const jobDescription =
+    typeof input?.jobDescription === "string" ? input.jobDescription.trim() : "";
+  if (!jobDescription || jobDescription.length > MAX_JOB_DESCRIPTION_LENGTH) {
+    throw new ApiError(
+      400,
+      "A valid job description is required",
+      "INVALID_JOB_DESCRIPTION",
+    );
+  }
+
   const application = await Application.findOne({ _id: input.applicationId, userId });
   if (!application) throw new ApiError(404, "Application not found", "APPLICATION_NOT_FOUND");
 
@@ -70,7 +83,7 @@ async function previewEmail(userId, input) {
   }
 
   const cv = await CV.findOne({ userId, category: application.category });
-  if (!cv) {
+  if (!cv || cv.userId?.toString() !== userId.toString()) {
     throw new ApiError(
       400,
       `Upload a CV for the ${application.category} category before previewing this email`,
@@ -89,8 +102,47 @@ async function previewEmail(userId, input) {
     jobRole: application.jobRole,
     hrName: input.hrName || application.hrName || "Hiring Team",
   };
-  const subject = renderPlaceholders(template.subject, placeholders);
-  const body = renderPlaceholders(template.body, placeholders);
+  const queryVector = await generateQueryEmbedding(jobDescription);
+  const relevantCvChunks = await searchCvChunks({
+    userId,
+    cvId: cv._id,
+    category: application.category,
+    queryVector,
+  });
+  if (!Array.isArray(relevantCvChunks) || relevantCvChunks.length === 0) {
+    throw new ApiError(
+      422,
+      "No indexed text chunks are available for this CV. Ensure the CV is indexed, then retry.",
+      "CV_CONTEXT_NOT_FOUND",
+    );
+  }
+  const cvId = cv._id.toString();
+  if (
+    relevantCvChunks.some(
+      (chunk) =>
+        typeof chunk?.text !== "string" ||
+        !chunk.text.trim() ||
+        String(chunk.cvId) !== cvId ||
+        chunk.category !== application.category,
+    )
+  ) {
+    throw new ApiError(
+      502,
+      "Retrieved CV context could not be verified",
+      "CV_CONTEXT_INVALID",
+    );
+  }
+
+  const generatedEmail = await generateApplicationEmail({
+    jobDescription,
+    template: { subject: template.subject, body: template.body },
+    placeholders,
+    relevantCvChunks,
+  });
+  console.log("AI email preview generated", {
+    provider: generatedEmail.provider,
+  });
+  const { subject, body } = generatedEmail;
   const snapshot = {
     applicationId: application._id.toString(),
     recipient,

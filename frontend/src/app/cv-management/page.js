@@ -72,7 +72,7 @@ export default function CvManagementPage() {
       await uploadCv(category, file, (event) => {
         if (event.total) setProgress(Math.round((event.loaded * 100) / event.total));
       });
-      toast.success("CV uploaded");
+      toast.success("CV uploaded and indexed");
       setFile(null);
       setProgress(0);
       await loadCvs();

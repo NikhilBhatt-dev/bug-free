@@ -1,9 +1,10 @@
 const multer = require("multer");
 const { ApiError } = require("../utils/apiError");
+const { MAX_PDF_SIZE_BYTES } = require("../utils/pdf");
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  limits: { fileSize: MAX_PDF_SIZE_BYTES, files: 1 },
   fileFilter(req, file, callback) {
     if (file.mimetype !== "application/pdf") {
       return callback(new ApiError(400, "Only PDF CV files are allowed", "INVALID_CV_FILE"));

@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const {
   Application,
   CV,
+  CVChunk,
   EmailJob,
   EmailTemplate,
   SentEmail,
@@ -57,6 +58,55 @@ describe("Mongoose model validation and indexes", () => {
       ([fields]) => fields.userId === 1 && fields.category === 1,
     );
     expect(categoryIndex[1].unique).toBe(true);
+  });
+
+  it("declares the CV chunk collection and duplicate-prevention indexes", () => {
+    const indexes = CVChunk.schema.indexes();
+    const uniqueChunkIndex = indexes.find(
+      ([fields]) =>
+        fields.userId === 1 &&
+        fields.cvId === 1 &&
+        fields.chunkIndex === 1,
+    );
+    const categoryIndex = indexes.find(
+      ([fields]) => fields.userId === 1 && fields.category === 1,
+    );
+
+    expect(CVChunk.collection.collectionName).toBe("cv_chunks");
+    expect(uniqueChunkIndex[1].unique).toBe(true);
+    expect(categoryIndex).toBeDefined();
+  });
+
+  it("validates CV chunk ownership fields and finite 3072-value embeddings", async () => {
+    const chunkData = {
+      userId,
+      cvId,
+      category: "Full-stack developer",
+      chunkIndex: 0,
+      text: "CV text",
+      embedding: Array(3072).fill(0.25),
+      textHash: "a".repeat(64),
+      sourceVersion: 1,
+      modelName: "gemini-embedding-001",
+    };
+    const validChunk = new CVChunk(chunkData);
+    expect(await getValidationErrors(validChunk)).toBeNull();
+
+    const shortEmbedding = new CVChunk({
+      ...chunkData,
+      embedding: [0.25],
+    });
+    expect((await getValidationErrors(shortEmbedding)).embedding).toBeDefined();
+
+    const nonFiniteEmbedding = [...chunkData.embedding];
+    nonFiniteEmbedding[10] = Number.POSITIVE_INFINITY;
+    const invalidEmbedding = new CVChunk({
+      ...chunkData,
+      embedding: nonFiniteEmbedding,
+    });
+    expect(
+      (await getValidationErrors(invalidEmbedding)).embedding,
+    ).toBeDefined();
   });
 
   it("validates template, sent-email, and job safety bounds", async () => {

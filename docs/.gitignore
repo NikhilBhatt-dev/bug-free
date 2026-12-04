@@ -1,0 +1,22 @@
+# Dependencies and builds
+**/node_modules/
+**/.next/
+**/coverage/
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+# Tooling and OS files
+.vercel/
+.DS_Store
+npm-debug.log*
+*.log
+
+
+.docx
+.md
+!.env.example
+.md
+.docx
+.pdf

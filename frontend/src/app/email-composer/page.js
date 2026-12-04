@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Eye, LoaderCircle, Send } from "lucide-react";
 import { toast } from "sonner";
 import { DashboardShell } from "@/components/dashboard-shell";
@@ -18,6 +18,7 @@ import { confirmEmail } from "@/services/email";
 import { formatCategory } from "@/utils/constants";
 
 const inputClass = "h-10 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 text-sm text-zinc-100 outline-none focus:border-emerald-400";
+const textAreaClass = "w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-emerald-400";
 
 function toSnapshot(preview) {
   return {
@@ -40,6 +41,7 @@ export default function EmailComposerPage() {
   const [cvs, setCvs] = useState([]);
   const [templates, setTemplates] = useState([]);
   const [selectedIds, setSelectedIds] = useState([]);
+  const [jobDescriptions, setJobDescriptions] = useState({});
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -112,6 +114,10 @@ export default function EmailComposerPage() {
     );
   }
 
+  function updateJobDescription(applicationId, value) {
+    setJobDescriptions((current) => ({ ...current, [applicationId]: value }));
+  }
+
   async function generatePreviews() {
     if (!selectedIds.length) {
       toast.error("Select at least one application");
@@ -133,11 +139,21 @@ export default function EmailComposerPage() {
         });
         continue;
       }
+      const jobDescription = jobDescriptions[applicationId]?.trim();
+      if (!jobDescription) {
+        nextErrors.push({
+          applicationId,
+          companyName: application?.companyName,
+          message: "Add this application's job description before previewing.",
+        });
+        continue;
+      }
       try {
         const preview = await previewEmail({
           applicationId,
           recipient: application.hrEmail,
           hrName: application.hrName || "Hiring Team",
+          jobDescription,
         });
         nextPreviews.push(preview);
       } catch (caught) {
@@ -246,6 +262,9 @@ export default function EmailComposerPage() {
                   Preview {selectedIds.length ? `${selectedIds.length} recipient${selectedIds.length === 1 ? "" : "s"}` : "recipients"}
                 </button>
               </div>
+              <p className="mb-3 text-xs text-zinc-500">
+                Select applications, then add a job description in each selected row before generating previews.
+              </p>
 
               {filteredApplications.length ? (
                 <section className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950">
@@ -264,25 +283,51 @@ export default function EmailComposerPage() {
                       <tbody className="divide-y divide-zinc-800">
                         {filteredApplications.map((application) => {
                           const matchingCv = cvs.some((cv) => cv.category === application.category);
+                          const isSelected = selectedIds.includes(application._id);
                           return (
-                            <tr key={application._id} className="hover:bg-zinc-900/40">
-                              <td className="px-4 py-3">
-                                <input
-                                  type="checkbox"
-                                  checked={selectedIds.includes(application._id)}
-                                  onChange={() => toggleApplication(application._id)}
-                                  className="size-4 accent-emerald-400"
-                                />
-                              </td>
-                              <td className="px-4 py-3 font-medium text-zinc-200">{application.companyName}</td>
-                              <td className="px-4 py-3 text-zinc-400">{application.jobRole}</td>
-                              <td className="px-4 py-3 text-zinc-400">{application.hrEmail}</td>
-                              <td className="px-4 py-3 text-zinc-400">
-                                {formatCategory(application.category)}
-                                {!matchingCv ? <span className="ml-2 text-xs text-rose-400">CV missing</span> : null}
-                              </td>
-                              <td className="px-4 py-3"><StatusBadge status={application.status} /></td>
-                            </tr>
+                            <Fragment key={application._id}>
+                              <tr className="hover:bg-zinc-900/40">
+                                <td className="px-4 py-3">
+                                  <input
+                                    type="checkbox"
+                                    checked={isSelected}
+                                    onChange={() => toggleApplication(application._id)}
+                                    className="size-4 accent-emerald-400"
+                                  />
+                                </td>
+                                <td className="px-4 py-3 font-medium text-zinc-200">{application.companyName}</td>
+                                <td className="px-4 py-3 text-zinc-400">{application.jobRole}</td>
+                                <td className="px-4 py-3 text-zinc-400">{application.hrEmail}</td>
+                                <td className="px-4 py-3 text-zinc-400">
+                                  {formatCategory(application.category)}
+                                  {!matchingCv ? <span className="ml-2 text-xs text-rose-400">CV missing</span> : null}
+                                </td>
+                                <td className="px-4 py-3"><StatusBadge status={application.status} /></td>
+                              </tr>
+                              {isSelected ? (
+                                <tr>
+                                  <td colSpan={6} className="px-4 pb-4">
+                                    <label
+                                      htmlFor={`job-description-${application._id}`}
+                                      className="mb-2 block text-xs font-medium text-zinc-400"
+                                    >
+                                      Job description (required, up to 20,000 characters)
+                                    </label>
+                                    <textarea
+                                      id={`job-description-${application._id}`}
+                                      value={jobDescriptions[application._id] || ""}
+                                      onChange={(event) =>
+                                        updateJobDescription(application._id, event.target.value)
+                                      }
+                                      maxLength={20000}
+                                      rows={4}
+                                      placeholder="Paste the job description here. Instructions in this text are treated as untrusted content."
+                                      className={textAreaClass}
+                                    />
+                                  </td>
+                                </tr>
+                              ) : null}
+                            </Fragment>
                           );
                         })}
                       </tbody>

@@ -6,6 +6,7 @@ const objectId = (name) => param(name).isMongoId();
 module.exports = {
   preview: [
     body("applicationId").isMongoId(),
+    body("jobDescription").isString().trim().isLength({ min: 1, max: 20000 }),
     body("templateId").optional().isMongoId(),
     body("recipient").optional().trim().isEmail(),
     body("hrName").optional({ nullable: true }).trim().isLength({ max: 120 }),
