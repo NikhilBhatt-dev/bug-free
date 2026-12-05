@@ -1,4 +1,8 @@
 const { GROQ_GENERATION_URL } = require("../src/config/groq");
+const {
+  getGeminiGenerationModel,
+  getGeminiGenerationUrl,
+} = require("../src/config/gemini");
 const { generateApplicationEmail } = require("../src/services/llm.service");
 
 const environmentNames = [
@@ -76,6 +80,15 @@ describe("LLM email generation service", () => {
       else process.env[name] = originalValue;
     }
     jest.useRealTimers();
+  });
+
+  it("defaults to the documented generation model and endpoint", () => {
+    delete process.env.GEMINI_GENERATION_MODEL;
+
+    expect(getGeminiGenerationModel()).toBe("gemini-3.8-flash");
+    expect(getGeminiGenerationUrl()).toBe(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+    );
   });
 
   it("uses Gemini first and returns rendered template subject plus generated body", async () => {
