@@ -1,6 +1,10 @@
 const { ApiError } = require("../utils/apiError");
 const { getPlaceholders, renderPlaceholders } = require("./template.service");
-const { getGeminiApiKey, getGeminiGenerationUrl } = require("../config/gemini");
+const {
+  getGeminiApiKey,
+  getGeminiGenerationModel,
+  getGeminiGenerationUrl,
+} = require("../config/gemini");
 const {
   GROQ_GENERATION_URL,
   getGroqApiKey,
@@ -15,6 +19,17 @@ const MAX_TEMPLATE_BODY_LENGTH = 10000;
 const MAX_CV_CHUNKS = 20;
 const MAX_CV_CHUNK_LENGTH = 10000;
 const MAX_CONTEXT_LENGTH = 50000;
+const SAFE_DIAGNOSTIC_ERROR_CODES = new Set([
+  "NETWORK_ERROR",
+  "PROVIDER_HTTP_ERROR",
+  "PROVIDER_RESPONSE_INVALID",
+  "REQUEST_TIMEOUT",
+  "LLM_NOT_CONFIGURED",
+  "LLM_REQUEST_TIMEOUT",
+  "LLM_GENERATION_FAILED",
+  "GROQ_NOT_CONFIGURED",
+  "PROVIDER_REQUEST_FAILED",
+]);
 
 const SYSTEM_INSTRUCTION = [
   "Write a concise, professional job application email using the supplied template.",
@@ -47,15 +62,60 @@ function logProviderFailure(stage, provider, error) {
   console.error("Email generation provider failed", {
     stage,
     provider,
-    errorCode:
-      typeof error?.code === "string" &&
-      /^[A-Z0-9_]{1,64}$/i.test(error.code)
-        ? error.code
-        : "PROVIDER_REQUEST_FAILED",
+    errorCode: getDiagnosticErrorCode(error),
     ...(Number.isInteger(status) && status >= 100 && status <= 599
       ? { status }
       : {}),
   });
+}
+
+function getDiagnosticModel(model) {
+  return typeof model === "string" && /^[A-Za-z0-9._-]{1,100}$/.test(model)
+    ? model
+    : "unrecognized_model";
+}
+
+function getDiagnosticErrorCode(error) {
+  return SAFE_DIAGNOSTIC_ERROR_CODES.has(error?.code)
+    ? error.code
+    : "PROVIDER_REQUEST_FAILED";
+}
+
+async function timeProviderRequest(provider, model, attempt, request) {
+  const diagnosticModel = getDiagnosticModel(model);
+  const startedAt = Date.now();
+  console.log("LLM provider request started", {
+    provider,
+    model: diagnosticModel,
+    attempt,
+  });
+
+  try {
+    const result = await request();
+    console.log("LLM provider request completed", {
+      provider,
+      model: diagnosticModel,
+      attempt,
+      elapsedMs: Date.now() - startedAt,
+      httpStatus: result.httpStatus,
+      errorCode: "NONE",
+    });
+    return result.body;
+  } catch (error) {
+    const status = Number(error?.status);
+    console.warn("LLM provider request failed", {
+      provider,
+      model: diagnosticModel,
+      attempt,
+      elapsedMs: Date.now() - startedAt,
+      httpStatus:
+        Number.isInteger(status) && status >= 100 && status <= 599
+          ? status
+          : null,
+      errorCode: getDiagnosticErrorCode(error),
+    });
+    throw error;
+  }
 }
 
 function invalidInput(message) {
@@ -213,7 +273,10 @@ async function postJson(url, options) {
     }
 
     try {
-      return await response.json();
+      return {
+        data: await response.json(),
+        status: response.status,
+      };
     } catch (error) {
       const timedOut =
         controller.signal.aborted ||
@@ -223,6 +286,7 @@ async function postJson(url, options) {
         timedOut,
         timedOut,
         timedOut ? "REQUEST_TIMEOUT" : "PROVIDER_RESPONSE_INVALID",
+        response?.status,
       );
     }
   } finally {
@@ -272,6 +336,15 @@ function parseGroqEmail(response) {
   return parseEmailJson(response?.choices?.[0]?.message?.content);
 }
 
+function parseProviderEmail(parser, response) {
+  try {
+    return parser(response.data);
+  } catch (error) {
+    if (error instanceof ProviderFailure) error.status = response.status;
+    throw error;
+  }
+}
+
 function createPrompt(validated) {
   return {
     jobDescription: validated.jobDescription,
@@ -284,30 +357,36 @@ function createPrompt(validated) {
   };
 }
 
-async function requestGemini(prompt, apiKey) {
-  const response = await postJson(getGeminiGenerationUrl(), {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-goog-api-key": apiKey,
-    },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
-      contents: [{ role: "user", parts: [{ text: JSON.stringify(prompt) }] }],
-      generationConfig: {
-        responseMimeType: "application/json",
-        maxOutputTokens: 1024,
+async function requestGemini(prompt, apiKey, attempt = 1) {
+  const model = getGeminiGenerationModel();
+  return timeProviderRequest("gemini", model, attempt, async () => {
+    const response = await postJson(getGeminiGenerationUrl(), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
       },
-    }),
-  });
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
+        contents: [{ role: "user", parts: [{ text: JSON.stringify(prompt) }] }],
+        generationConfig: {
+          responseMimeType: "application/json",
+          maxOutputTokens: 1024,
+        },
+      }),
+    });
 
-  return parseGeminiEmail(response);
+    return {
+      body: parseProviderEmail(parseGeminiEmail, response),
+      httpStatus: response.status,
+    };
+  });
 }
 
 async function requestGeminiWith503Retry(prompt, apiKey) {
   for (let attempt = 0; ; attempt += 1) {
     try {
-      return await requestGemini(prompt, apiKey);
+      return await requestGemini(prompt, apiKey, attempt + 1);
     } catch (error) {
       const delayMs = GEMINI_503_RETRY_DELAYS_MS[attempt];
       if (
@@ -325,25 +404,31 @@ async function requestGeminiWith503Retry(prompt, apiKey) {
 }
 
 async function requestGroq(prompt, apiKey) {
-  const response = await postJson(GROQ_GENERATION_URL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: getGroqGenerationModel(),
-      messages: [
-        { role: "system", content: SYSTEM_INSTRUCTION },
-        { role: "user", content: JSON.stringify(prompt) },
-      ],
-      response_format: { type: "json_object" },
-      temperature: 0.4,
-      max_tokens: 1024,
-    }),
-  });
+  const model = getGroqGenerationModel();
+  return timeProviderRequest("groq", model, 1, async () => {
+    const response = await postJson(GROQ_GENERATION_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: "system", content: SYSTEM_INSTRUCTION },
+          { role: "user", content: JSON.stringify(prompt) },
+        ],
+        response_format: { type: "json_object" },
+        temperature: 0.4,
+        max_tokens: 1024,
+      }),
+    });
 
-  return parseGroqEmail(response);
+    return {
+      body: parseProviderEmail(parseGroqEmail, response),
+      httpStatus: response.status,
+    };
+  });
 }
 
 function generationError(error) {
