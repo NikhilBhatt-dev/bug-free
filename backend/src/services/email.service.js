@@ -9,6 +9,28 @@ const MAX_BATCH_SIZE = 10;
 const DAILY_LIMIT = 20;
 const MAX_JOB_DESCRIPTION_LENGTH = 20000;
 
+function getDiagnosticDetails(error) {
+  const code =
+    typeof error?.code === "string" && /^[A-Z0-9_]{1,64}$/i.test(error.code)
+      ? error.code
+      : "UNEXPECTED_ERROR";
+  const status = Number(error?.statusCode || error?.status);
+  return {
+    errorCode: code,
+    ...(Number.isInteger(status) && status >= 100 && status <= 599
+      ? { status }
+      : {}),
+  };
+}
+
+function logPreviewFailure(stage, provider, error) {
+  console.error("Email preview dependency failed", {
+    stage,
+    provider,
+    ...getDiagnosticDetails(error),
+  });
+}
+
 function getUtcDateKey(date = new Date()) {
   return date.toISOString().slice(0, 10);
 }
@@ -82,8 +104,19 @@ async function previewEmail(userId, input) {
     );
   }
 
-  const cv = await CV.findOne({ userId, category: application.category });
+  let cv;
+  try {
+    cv = await CV.findOne({ userId, category: application.category });
+  } catch (error) {
+    logPreviewFailure("cv_lookup", "mongodb", error);
+    throw error;
+  }
   if (!cv || cv.userId?.toString() !== userId.toString()) {
+    logPreviewFailure(
+      "cv_lookup",
+      "mongodb",
+      new ApiError(404, "CV not found", "MATCHING_CV_REQUIRED"),
+    );
     throw new ApiError(
       400,
       `Upload a CV for the ${application.category} category before previewing this email`,
@@ -102,14 +135,31 @@ async function previewEmail(userId, input) {
     jobRole: application.jobRole,
     hrName: input.hrName || application.hrName || "Hiring Team",
   };
-  const queryVector = await generateQueryEmbedding(jobDescription);
-  const relevantCvChunks = await searchCvChunks({
-    userId,
-    cvId: cv._id,
-    category: application.category,
-    queryVector,
-  });
+  let queryVector;
+  try {
+    queryVector = await generateQueryEmbedding(jobDescription);
+  } catch (error) {
+    logPreviewFailure("gemini_embedding", "gemini", error);
+    throw error;
+  }
+  let relevantCvChunks;
+  try {
+    relevantCvChunks = await searchCvChunks({
+      userId,
+      cvId: cv._id,
+      category: application.category,
+      queryVector,
+    });
+  } catch (error) {
+    logPreviewFailure("vector_search", "mongodb_atlas", error);
+    throw error;
+  }
   if (!Array.isArray(relevantCvChunks) || relevantCvChunks.length === 0) {
+    logPreviewFailure(
+      "vector_search",
+      "mongodb_atlas",
+      new ApiError(404, "CV context not found", "CV_CONTEXT_NOT_FOUND"),
+    );
     throw new ApiError(
       422,
       "No indexed text chunks are available for this CV. Ensure the CV is indexed, then retry.",

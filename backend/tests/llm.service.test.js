@@ -64,9 +64,11 @@ describe("LLM email generation service", () => {
     process.env.GEMINI_GENERATION_MODEL = "test-gemini-model";
     process.env.GROQ_GENERATION_MODEL = "test-groq-model";
     global.fetch = jest.fn();
+    jest.spyOn(console, "error").mockImplementation(() => {});
   });
 
   afterEach(() => {
+    jest.restoreAllMocks();
     global.fetch = originalFetch;
     for (const name of environmentNames) {
       const originalValue = originalEnvironment[name];
@@ -152,6 +154,15 @@ describe("LLM email generation service", () => {
       },
     );
     expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(console.error).toHaveBeenCalledWith(
+      "Email generation provider failed",
+      {
+        stage: "gemini_generation",
+        provider: "gemini",
+        errorCode: "PROVIDER_HTTP_ERROR",
+        status: 401,
+      },
+    );
   });
 
   it("does not fall back when Gemini returns malformed generated content", async () => {
@@ -253,6 +264,33 @@ describe("LLM email generation service", () => {
     expect(thrownError.message).not.toContain("test-gemini-key");
     expect(thrownError.message).not.toContain("test-groq-key");
     expect(thrownError.message).not.toContain(privateChunk);
+    expect(console.error).toHaveBeenNthCalledWith(
+      1,
+      "Email generation provider failed",
+      {
+        stage: "gemini_generation",
+        provider: "gemini",
+        errorCode: "PROVIDER_HTTP_ERROR",
+        status: 503,
+      },
+    );
+    expect(console.error).toHaveBeenNthCalledWith(
+      2,
+      "Email generation provider failed",
+      {
+        stage: "groq_fallback",
+        provider: "groq",
+        errorCode: "PROVIDER_HTTP_ERROR",
+        status: 400,
+      },
+    );
+    expect(JSON.stringify(console.error.mock.calls)).not.toContain(
+      "test-gemini-key",
+    );
+    expect(JSON.stringify(console.error.mock.calls)).not.toContain(
+      "test-groq-key",
+    );
+    expect(JSON.stringify(console.error.mock.calls)).not.toContain(privateChunk);
   });
 
   it("validates job, template placeholders, and retrieved CV chunks before requests", async () => {

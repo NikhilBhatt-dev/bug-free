@@ -27,11 +27,34 @@ const SYSTEM_INSTRUCTION = [
 ].join(" ");
 
 class ProviderFailure extends Error {
-  constructor(retryable, timedOut = false) {
+  constructor(
+    retryable,
+    timedOut = false,
+    code = "PROVIDER_RESPONSE_INVALID",
+    status,
+  ) {
     super("Text generation provider request failed");
     this.retryable = retryable;
     this.timedOut = timedOut;
+    this.code = code;
+    this.status = status;
   }
+}
+
+function logProviderFailure(stage, provider, error) {
+  const status = Number(error?.statusCode || error?.status);
+  console.error("Email generation provider failed", {
+    stage,
+    provider,
+    errorCode:
+      typeof error?.code === "string" &&
+      /^[A-Z0-9_]{1,64}$/i.test(error.code)
+        ? error.code
+        : "PROVIDER_REQUEST_FAILED",
+    ...(Number.isInteger(status) && status >= 100 && status <= 599
+      ? { status }
+      : {}),
+  });
 }
 
 function invalidInput(message) {
@@ -167,11 +190,14 @@ async function postJson(url, options) {
         signal: controller.signal,
       });
     } catch (error) {
+      const timedOut =
+        controller.signal.aborted ||
+        error?.name === "AbortError" ||
+        error?.name === "TimeoutError";
       throw new ProviderFailure(
         true,
-        controller.signal.aborted ||
-          error?.name === "AbortError" ||
-          error?.name === "TimeoutError",
+        timedOut,
+        timedOut ? "REQUEST_TIMEOUT" : "NETWORK_ERROR",
       );
     }
 
@@ -179,6 +205,9 @@ async function postJson(url, options) {
       const status = response?.status;
       throw new ProviderFailure(
         Number.isInteger(status) && isRetryableStatus(status),
+        false,
+        "PROVIDER_HTTP_ERROR",
+        status,
       );
     }
 
@@ -189,7 +218,11 @@ async function postJson(url, options) {
         controller.signal.aborted ||
         error?.name === "AbortError" ||
         error?.name === "TimeoutError";
-      throw new ProviderFailure(timedOut, timedOut);
+      throw new ProviderFailure(
+        timedOut,
+        timedOut,
+        timedOut ? "REQUEST_TIMEOUT" : "PROVIDER_RESPONSE_INVALID",
+      );
     }
   } finally {
     clearTimeout(timeout);
@@ -306,27 +339,38 @@ async function generateApplicationEmail(input) {
   const prompt = createPrompt(validated);
   const geminiApiKey = getGeminiApiKey();
   if (!geminiApiKey) {
-    throw new ApiError(
+    const error = new ApiError(
       503,
       "AI email generation is not configured",
       "LLM_NOT_CONFIGURED",
     );
+    logProviderFailure("gemini_generation", "gemini", error);
+    throw error;
   }
 
   try {
     const body = await requestGemini(prompt, geminiApiKey);
     return { subject: validated.subject, body, provider: "gemini" };
   } catch (error) {
+    logProviderFailure("gemini_generation", "gemini", error);
     if (!(error instanceof ProviderFailure) || !error.retryable) {
       throw generationError(error);
     }
     const groqApiKey = getGroqApiKey();
-    if (!groqApiKey) throw generationError(error);
+    if (!groqApiKey) {
+      logProviderFailure(
+        "groq_fallback",
+        "groq",
+        new ApiError(503, "Groq is not configured", "GROQ_NOT_CONFIGURED"),
+      );
+      throw generationError(error);
+    }
 
     try {
       const body = await requestGroq(prompt, groqApiKey);
       return { subject: validated.subject, body, provider: "groq" };
     } catch (fallbackError) {
+      logProviderFailure("groq_fallback", "groq", fallbackError);
       throw generationError(fallbackError);
     }
   }

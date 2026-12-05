@@ -93,6 +93,7 @@ describe("RAG email preview integration", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.spyOn(console, "log").mockImplementation(() => {});
+    jest.spyOn(console, "error").mockImplementation(() => {});
   });
 
   afterEach(() => {
@@ -191,6 +192,106 @@ describe("RAG email preview integration", () => {
       }),
     ).rejects.toMatchObject({ code: "MATCHING_CV_REQUIRED" });
     expect(generateQueryEmbedding).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalledWith(
+      "Email preview dependency failed",
+      {
+        stage: "cv_lookup",
+        provider: "mongodb",
+        errorCode: "MATCHING_CV_REQUIRED",
+        status: 404,
+      },
+    );
+  });
+
+  it("logs sanitized diagnostics when CV lookup fails", async () => {
+    const { applicationId } = configurePreview();
+    const databaseError = new Error("database URL and private user data");
+    databaseError.code = "MONGO_LOOKUP_FAILED";
+    databaseError.status = 503;
+    CV.findOne.mockRejectedValue(databaseError);
+
+    await expect(
+      previewEmail(userId, {
+        applicationId: applicationId.toString(),
+        jobDescription,
+      }),
+    ).rejects.toBe(databaseError);
+
+    expect(console.error).toHaveBeenCalledWith(
+      "Email preview dependency failed",
+      {
+        stage: "cv_lookup",
+        provider: "mongodb",
+        errorCode: "MONGO_LOOKUP_FAILED",
+        status: 503,
+      },
+    );
+    expect(JSON.stringify(console.error.mock.calls)).not.toContain(
+      "database URL",
+    );
+    expect(JSON.stringify(console.error.mock.calls)).not.toContain(userId);
+  });
+
+  it("logs sanitized Gemini embedding diagnostics", async () => {
+    const { applicationId } = configurePreview();
+    const providerError = new ApiError(
+      504,
+      "Embedding failed with private prompt content",
+      "GEMINI_REQUEST_TIMEOUT",
+    );
+    generateQueryEmbedding.mockRejectedValue(providerError);
+
+    await expect(
+      previewEmail(userId, {
+        applicationId: applicationId.toString(),
+        jobDescription,
+      }),
+    ).rejects.toBe(providerError);
+
+    expect(console.error).toHaveBeenCalledWith(
+      "Email preview dependency failed",
+      {
+        stage: "gemini_embedding",
+        provider: "gemini",
+        errorCode: "GEMINI_REQUEST_TIMEOUT",
+        status: 504,
+      },
+    );
+    expect(JSON.stringify(console.error.mock.calls)).not.toContain(
+      "private prompt content",
+    );
+    expect(searchCvChunks).not.toHaveBeenCalled();
+  });
+
+  it("logs sanitized vector-search diagnostics", async () => {
+    const { applicationId } = configurePreview();
+    const searchError = new ApiError(
+      503,
+      "Atlas failure with private CV content",
+      "VECTOR_SEARCH_INDEX_UNAVAILABLE",
+    );
+    searchCvChunks.mockRejectedValue(searchError);
+
+    await expect(
+      previewEmail(userId, {
+        applicationId: applicationId.toString(),
+        jobDescription,
+      }),
+    ).rejects.toBe(searchError);
+
+    expect(console.error).toHaveBeenCalledWith(
+      "Email preview dependency failed",
+      {
+        stage: "vector_search",
+        provider: "mongodb_atlas",
+        errorCode: "VECTOR_SEARCH_INDEX_UNAVAILABLE",
+        status: 503,
+      },
+    );
+    expect(JSON.stringify(console.error.mock.calls)).not.toContain(
+      "private CV content",
+    );
+    expect(generateApplicationEmail).not.toHaveBeenCalled();
   });
 
   it("fails safely and does not generate when retrieval finds no chunks", async () => {
