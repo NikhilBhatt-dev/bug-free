@@ -215,6 +215,62 @@ describe("LLM email generation service", () => {
     expect(global.fetch).toHaveBeenCalledTimes(2);
   });
 
+  it("gives Groq its own full timeout window after Gemini times out", async () => {
+    jest.useFakeTimers();
+    global.fetch.mockImplementation(
+      (_url, { signal }) =>
+        new Promise((resolve, reject) => {
+          signal.addEventListener(
+            "abort",
+            () => {
+              const error = new Error("private provider response");
+              error.name = "AbortError";
+              reject(error);
+            },
+            { once: true },
+          );
+        }),
+    );
+
+    const pending = generateApplicationEmail(createInput());
+    const expectedError = expect(pending).rejects.toMatchObject({
+      statusCode: 504,
+      code: "LLM_REQUEST_TIMEOUT",
+      message: "AI email generation failed",
+    });
+
+    await jest.advanceTimersByTimeAsync(20000);
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+
+    await jest.advanceTimersByTimeAsync(19999);
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+
+    await jest.advanceTimersByTimeAsync(1);
+    await expectedError;
+
+    expect(console.error).toHaveBeenNthCalledWith(
+      1,
+      "Email generation provider failed",
+      {
+        stage: "gemini_generation",
+        provider: "gemini",
+        errorCode: "REQUEST_TIMEOUT",
+      },
+    );
+    expect(console.error).toHaveBeenNthCalledWith(
+      2,
+      "Email generation provider failed",
+      {
+        stage: "groq_fallback",
+        provider: "groq",
+        errorCode: "REQUEST_TIMEOUT",
+      },
+    );
+    expect(JSON.stringify(console.error.mock.calls)).not.toContain(
+      "private provider response",
+    );
+  });
+
   it("falls back when the Gemini response body times out", async () => {
     jest.useFakeTimers();
     global.fetch
