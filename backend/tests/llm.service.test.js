@@ -108,6 +108,7 @@ describe("LLM email generation service", () => {
     );
     expect(options.headers["x-goog-api-key"]).toBe("test-gemini-key");
     expect(request.generationConfig.responseMimeType).toBe("application/json");
+    expect(request.generationConfig.temperature).toBeUndefined();
     expect(prompt).toMatchObject({
       jobDescription: "Seeking an engineer for a backend platform.",
       template: {
@@ -123,7 +124,7 @@ describe("LLM email generation service", () => {
 
   it("falls back to Groq when Gemini returns a retryable provider status", async () => {
     global.fetch
-      .mockResolvedValueOnce({ ok: false, status: 503 })
+      .mockResolvedValueOnce({ ok: false, status: 429 })
       .mockResolvedValueOnce(createGroqResponse());
 
     await expect(
@@ -141,6 +142,68 @@ describe("LLM email generation service", () => {
       model: "test-groq-model",
       response_format: { type: "json_object" },
     });
+  });
+
+  it("retries Gemini 503 responses with bounded exponential backoff", async () => {
+    jest.useFakeTimers();
+    jest.spyOn(Math, "random").mockReturnValue(0);
+    delete process.env.GROQ_API_KEY;
+    global.fetch
+      .mockResolvedValueOnce({ ok: false, status: 503 })
+      .mockResolvedValueOnce({ ok: false, status: 503 })
+      .mockResolvedValueOnce(createGeminiResponse());
+
+    const pending = generateApplicationEmail(createInput());
+
+    await jest.advanceTimersByTimeAsync(999);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    await jest.advanceTimersByTimeAsync(1999);
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    await jest.advanceTimersByTimeAsync(1);
+
+    await expect(pending).resolves.toMatchObject({
+      provider: "gemini",
+      body: "I built a payment reconciliation service.",
+    });
+    expect(global.fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("stops after two Gemini 503 retries without requiring Groq", async () => {
+    jest.useFakeTimers();
+    jest.spyOn(Math, "random").mockReturnValue(0);
+    delete process.env.GROQ_API_KEY;
+    global.fetch.mockResolvedValue({ ok: false, status: 503 });
+
+    const pending = generateApplicationEmail(createInput());
+    const expectedError = expect(pending).rejects.toMatchObject({
+      statusCode: 502,
+      code: "LLM_GENERATION_FAILED",
+      message: "AI email generation failed",
+    });
+    await jest.advanceTimersByTimeAsync(3000);
+    await expectedError;
+
+    expect(global.fetch).toHaveBeenCalledTimes(3);
+    expect(console.error).toHaveBeenCalledWith(
+      "Email generation provider failed",
+      {
+        stage: "gemini_generation",
+        provider: "gemini",
+        errorCode: "PROVIDER_HTTP_ERROR",
+        status: 503,
+      },
+    );
+    expect(console.error).toHaveBeenCalledWith(
+      "Email generation provider failed",
+      {
+        stage: "groq_fallback",
+        provider: "groq",
+        errorCode: "GROQ_NOT_CONFIGURED",
+        status: 503,
+      },
+    );
   });
 
   it("falls back on Gemini network failures", async () => {
@@ -305,7 +368,7 @@ describe("LLM email generation service", () => {
     global.fetch
       .mockResolvedValueOnce({
         ok: false,
-        status: 503,
+        status: 500,
         json: jest.fn().mockResolvedValue({
           error: { message: `test-gemini-key ${privateChunk}` },
         }),
@@ -340,7 +403,7 @@ describe("LLM email generation service", () => {
         stage: "gemini_generation",
         provider: "gemini",
         errorCode: "PROVIDER_HTTP_ERROR",
-        status: 503,
+        status: 500,
       },
     );
     expect(console.error).toHaveBeenNthCalledWith(

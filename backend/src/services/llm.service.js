@@ -8,6 +8,7 @@ const {
 } = require("../config/groq");
 
 const REQUEST_TIMEOUT_MS = 20000;
+const GEMINI_503_RETRY_DELAYS_MS = [1000, 2000];
 const MAX_JOB_DESCRIPTION_LENGTH = 20000;
 const MAX_TEMPLATE_SUBJECT_LENGTH = 500;
 const MAX_TEMPLATE_BODY_LENGTH = 10000;
@@ -295,13 +296,32 @@ async function requestGemini(prompt, apiKey) {
       contents: [{ role: "user", parts: [{ text: JSON.stringify(prompt) }] }],
       generationConfig: {
         responseMimeType: "application/json",
-        temperature: 0.4,
         maxOutputTokens: 1024,
       },
     }),
   });
 
   return parseGeminiEmail(response);
+}
+
+async function requestGeminiWith503Retry(prompt, apiKey) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await requestGemini(prompt, apiKey);
+    } catch (error) {
+      const delayMs = GEMINI_503_RETRY_DELAYS_MS[attempt];
+      if (
+        !(error instanceof ProviderFailure) ||
+        error.status !== 503 ||
+        delayMs === undefined
+      ) {
+        throw error;
+      }
+
+      const jitterMs = Math.floor(Math.random() * Math.min(delayMs / 2, 1000));
+      await new Promise((resolve) => setTimeout(resolve, delayMs + jitterMs));
+    }
+  }
 }
 
 async function requestGroq(prompt, apiKey) {
@@ -349,7 +369,7 @@ async function generateApplicationEmail(input) {
   }
 
   try {
-    const body = await requestGemini(prompt, geminiApiKey);
+    const body = await requestGeminiWith503Retry(prompt, geminiApiKey);
     return { subject: validated.subject, body, provider: "gemini" };
   } catch (error) {
     logProviderFailure("gemini_generation", "gemini", error);
