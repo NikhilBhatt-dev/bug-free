@@ -13,6 +13,7 @@ const {
 
 const REQUEST_TIMEOUT_MS = 20000;
 const GEMINI_503_RETRY_DELAYS_MS = [1000, 2000];
+const MAX_GOOGLE_ERROR_MESSAGE_LENGTH = 300;
 const MAX_JOB_DESCRIPTION_LENGTH = 20000;
 const MAX_TEMPLATE_SUBJECT_LENGTH = 500;
 const MAX_TEMPLATE_BODY_LENGTH = 10000;
@@ -48,12 +49,98 @@ class ProviderFailure extends Error {
     timedOut = false,
     code = "PROVIDER_RESPONSE_INVALID",
     status,
+    googleError,
   ) {
     super("Text generation provider request failed");
     this.retryable = retryable;
     this.timedOut = timedOut;
     this.code = code;
     this.status = status;
+    this.googleError = googleError;
+  }
+}
+
+function normalizeDiagnosticText(value) {
+  return value
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function collectPromptStrings(value, strings = []) {
+  if (typeof value === "string") {
+    strings.push(normalizeDiagnosticText(value));
+  } else if (Array.isArray(value)) {
+    value.forEach((item) => collectPromptStrings(item, strings));
+  } else if (value && typeof value === "object") {
+    Object.values(value).forEach((item) => collectPromptStrings(item, strings));
+  }
+  return strings;
+}
+
+function getPromptWords(prompt) {
+  return new Set(
+    collectPromptStrings(prompt).flatMap((value) =>
+      (value.match(/[\p{L}\p{N}]+/gu) || []).map((word) => word.toLowerCase()),
+    ),
+  );
+}
+
+function sanitizeGoogleErrorMessage(message, prompt) {
+  if (typeof message !== "string") return undefined;
+
+  const promptWords = getPromptWords(prompt);
+  let sanitized = normalizeDiagnosticText(message).replace(
+    /[\p{L}\p{N}]+/gu,
+    (word) => (promptWords.has(word.toLowerCase()) ? "[redacted]" : word),
+  );
+
+  sanitized = sanitized
+    .replace(/\bBearer\s+\S+/gi, "Bearer [redacted]")
+    .replace(/\bAIza[0-9A-Za-z_-]{20,}\b/g, "[redacted]")
+    .replace(/\b(?:api[_ -]?key|x-goog-api-key)\s*[:=]\s*\S+/gi, "[redacted]")
+    .slice(0, MAX_GOOGLE_ERROR_MESSAGE_LENGTH);
+
+  return sanitized || undefined;
+}
+
+function getGoogleErrorDiagnostics(body, prompt) {
+  const error = body?.error;
+  if (!error || typeof error !== "object" || Array.isArray(error)) {
+    return undefined;
+  }
+
+  const diagnostics = {};
+  if (Number.isInteger(error.code) && error.code >= 100 && error.code <= 599) {
+    diagnostics.code = error.code;
+  }
+  if (
+    typeof error.status === "string" &&
+    /^[A-Z][A-Z0-9_]{0,63}$/.test(error.status)
+  ) {
+    diagnostics.status = error.status;
+  }
+
+  const reason = Array.isArray(error.details)
+    ? error.details.find(
+        (detail) =>
+          typeof detail?.reason === "string" &&
+          /^[A-Za-z0-9_.-]{1,100}$/.test(detail.reason),
+      )?.reason
+    : undefined;
+  if (reason) diagnostics.reason = reason;
+
+  const message = sanitizeGoogleErrorMessage(error.message, prompt);
+  if (message) diagnostics.message = message;
+
+  return Object.keys(diagnostics).length ? diagnostics : undefined;
+}
+
+async function readGoogleErrorDiagnostics(response, prompt) {
+  try {
+    return getGoogleErrorDiagnostics(await response.json(), prompt);
+  } catch {
+    return undefined;
   }
 }
 
@@ -113,6 +200,9 @@ async function timeProviderRequest(provider, model, attempt, request) {
           ? status
           : null,
       errorCode: getDiagnosticErrorCode(error),
+      ...(provider === "gemini" && error?.googleError
+        ? { googleError: error.googleError }
+        : {}),
     });
     throw error;
   }
@@ -240,7 +330,7 @@ function isRetryableStatus(status) {
   );
 }
 
-async function postJson(url, options) {
+async function postJson(url, options, readErrorDetails) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
@@ -264,11 +354,15 @@ async function postJson(url, options) {
 
     if (!response?.ok) {
       const status = response?.status;
+      const googleError = readErrorDetails
+        ? await readErrorDetails(response)
+        : undefined;
       throw new ProviderFailure(
         Number.isInteger(status) && isRetryableStatus(status),
         false,
         "PROVIDER_HTTP_ERROR",
         status,
+        googleError,
       );
     }
 
@@ -360,21 +454,27 @@ function createPrompt(validated) {
 async function requestGemini(prompt, apiKey, attempt = 1) {
   const model = getGeminiGenerationModel();
   return timeProviderRequest("gemini", model, attempt, async () => {
-    const response = await postJson(getGeminiGenerationUrl(), {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey,
-      },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
-        contents: [{ role: "user", parts: [{ text: JSON.stringify(prompt) }] }],
-        generationConfig: {
-          responseMimeType: "application/json",
-          maxOutputTokens: 1024,
+    const response = await postJson(
+      getGeminiGenerationUrl(),
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
         },
-      }),
-    });
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
+          contents: [
+            { role: "user", parts: [{ text: JSON.stringify(prompt) }] },
+          ],
+          generationConfig: {
+            responseMimeType: "application/json",
+            maxOutputTokens: 1024,
+          },
+        }),
+      },
+      (errorResponse) => readGoogleErrorDiagnostics(errorResponse, prompt),
+    );
 
     return {
       body: parseProviderEmail(parseGeminiEmail, response),

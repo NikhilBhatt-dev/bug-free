@@ -216,6 +216,57 @@ describe("LLM email generation service", () => {
     expect(JSON.stringify(console.log.mock.calls)).not.toContain(privateChunk);
   });
 
+  it("logs sanitized Google error diagnostics for Gemini 503 responses", async () => {
+    jest.useFakeTimers();
+    jest.spyOn(Math, "random").mockReturnValue(0);
+    delete process.env.GROQ_API_KEY;
+    global.fetch.mockResolvedValue({
+      ok: false,
+      status: 503,
+      json: jest.fn().mockResolvedValue({
+        error: {
+          code: 503,
+          status: "UNAVAILABLE",
+          message: `Service unavailable near payment reconciliation; apiKey=test-gemini-key; ${"x".repeat(350)}`,
+          details: [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              reason: "backendError",
+              metadata: { prompt: privateChunk },
+            },
+          ],
+        },
+      }),
+    });
+
+    const pending = generateApplicationEmail(createInput());
+    const expectedError = expect(pending).rejects.toMatchObject({
+      statusCode: 502,
+      code: "LLM_GENERATION_FAILED",
+    });
+    await jest.advanceTimersByTimeAsync(3000);
+    await expectedError;
+
+    const warning = console.warn.mock.calls.find(
+      ([message]) => message === "LLM provider request failed",
+    );
+    expect(warning[1].googleError).toMatchObject({
+      code: 503,
+      status: "UNAVAILABLE",
+      reason: "backendError",
+    });
+    expect(warning[1].googleError.message).toContain("[redacted]");
+    expect(warning[1].googleError.message.length).toBe(300);
+    expect(JSON.stringify(console.warn.mock.calls)).not.toContain(privateChunk);
+    expect(JSON.stringify(console.warn.mock.calls)).not.toContain("payment");
+    expect(JSON.stringify(console.warn.mock.calls)).not.toContain(
+      "reconciliation",
+    );
+    expect(JSON.stringify(console.warn.mock.calls)).not.toContain(
+      "test-gemini-key",
+    );
+  });
+
   it("stops after two Gemini 503 retries without requiring Groq", async () => {
     jest.useFakeTimers();
     jest.spyOn(Math, "random").mockReturnValue(0);
