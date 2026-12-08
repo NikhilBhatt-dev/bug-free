@@ -1,0 +1,51 @@
+# JobPilot AI Context
+
+## CV indexing and retrieval
+
+CV uploads extract PDF text, split it with `backend/src/utils/text-chunking.js`,
+generate Gemini `gemini-embedding-001` retrieval-document embeddings, and stage
+the resulting chunks before atomically promoting them for the selected CV.
+Chunking changes do not alter CV ownership, category filters, the `CVChunk`
+schema, the 3072-dimensional embedding format, or Atlas Vector Search
+compatibility.
+
+## Structure-aware CV chunking
+
+`chunkText(text, options)` recognizes common CV section headings (including
+skills, experience, projects, education, summary, and certifications), keeps
+each recognized section separate, and includes its heading in its chunks.
+Within a Projects section, explicit `Project:`/numbered labels and likely
+title-case project names start separate entries. Each entry stays together
+unless it exceeds the maximum chunk size. Long sections or project entries are
+split into bounded chunks; headings and project titles are repeated as context
+when they fit.
+
+Defaults are `maxChunkSize: 1000` Unicode code points and `overlap: 200`
+characters. Pass `{ maxChunkSize, overlap }` to configure them. The legacy
+`chunkSize` option remains supported as an alias for `maxChunkSize`; when both
+are supplied, `maxChunkSize` takes precedence. Overlap is used only while
+splitting a long section or project, not across distinct sections or projects.
+
+Text is processed in input order, internal whitespace is normalized, and
+Unicode code points are not split apart. Empty or whitespace-only text and
+heading-only sections produce no chunks. For plain-text CVs and unrecognized or
+inconsistent headings, content is safely retained in a general chunk or
+bounded character slices. When project titles are not recognizable, the
+Projects section is chunked as a whole; this is structural heuristics, not
+semantic similarity clustering. Headings split across lines or PDF extraction
+that removes structural line breaks can limit recognition. Very long headings
+may not fit and are split with their content to preserve the hard size bound.
+Overlap and repeated context can duplicate a small amount of text in long
+sections.
+
+Existing indexed CVs are not rechunked automatically. Users must re-upload
+their CVs to replace the old chunk set and use the new boundaries.
+
+## Chunking validation
+
+- Focused chunking and CV-indexing tests: 3 suites, 47 tests passed.
+- Full backend test suite: 29 suites, 221 tests passed.
+- Backend ESLint: passed.
+- Prettier check for changed JavaScript files: passed.
+- Full backend `format:check`: reports 53 other files with existing formatting
+  issues; the changed JavaScript files pass their targeted check.

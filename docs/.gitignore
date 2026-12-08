@@ -15,7 +15,8 @@ npm-debug.log*
 
 
 .docx
-.md
+.txt
+
 !.env.example
 .md
 .docx
